@@ -2,6 +2,7 @@ package com.pickeat.backend.restaurant.infrastructure;
 
 import com.pickeat.backend.global.exception.ExternalApiConnectionException;
 import com.pickeat.backend.global.exception.ExternalApiException;
+import com.pickeat.backend.global.exception.ExternalApiRateLimitException;
 import com.pickeat.backend.global.log.dto.ErrorLog;
 import com.pickeat.backend.global.log.dto.InfoLog;
 import com.pickeat.backend.global.log.dto.LogType;
@@ -107,6 +108,30 @@ public class FailoverRestaurantSearchClientGateway implements RestaurantSearchCl
         }
 
         throw e;
+    }
+
+    /**
+     * 우리가 스스로 건 호출량 제한에 걸린 경우다.
+     * 카카오는 멀쩡하지만 지금 더 부를 수 없는 상태이므로, 429를 받았을 때와 같은 선택을 한다.
+     * 검색을 실패시키는 대신 유료인 2차 플랫폼을 쓰는 쪽을 택한 것이고, 그래서 폴백 횟수를 지표로 남긴다.
+     */
+    private List<RestaurantRequest> fallback(RestaurantSearchRequest request, ExternalApiRateLimitException e) {
+        InfoLog infoLog = InfoLog.of(
+                LogType.INFO,
+                "RESTAURANT_SEARCH_FAILOVER_SELF_RATE_LIMIT",
+                "Self rate limit exceeded. Fallback to secondary.",
+                Map.of(
+                        "from", "kakao",
+                        "to", "google",
+                        "platform", e.getPlatformName(),
+                        "waitedMillis", e.getWaitedMillis()
+                )
+        );
+        logFailoverInfo(infoLog);
+
+        fallbackCounter.increment();
+
+        return secondaryClient.getRestaurants(request);
     }
 
     private List<RestaurantRequest> fallback(RestaurantSearchRequest request, ExternalApiConnectionException e) {

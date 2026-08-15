@@ -1,0 +1,53 @@
+# 부하 테스트 전용 스택.
+# 호스트 포트를 기본값에서 비켜 놓았다. 로컬 개발용 스택이나 다른 프로젝트의 MySQL/Redis와 같이 떠 있어도 충돌하지 않는다.
+# 반드시 프로젝트 이름을 지정해서 띄운다(그러지 않으면 docker-compose.local.yml과 같은 프로젝트로 묶여 서로의 컨테이너를 덮어쓴다).
+#   docker compose -p pickeat-loadtest -f docker/docker-compose.loadtest.yml up -d
+services:
+
+  mysqldb:
+    image: mysql:8.0
+    container_name: loadtest-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: pickeat_db
+      MYSQL_USER: pickeat
+      MYSQL_PASSWORD: pickeatcheeze33
+    ports:
+      - '3308:3306'
+    command: --max-connections=300
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot" ]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:7-alpine
+    container_name: loadtest-redis
+    ports:
+      - '6380:6379'
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # 카카오/구글 지도 API를 대신하는 목 서버.
+  # 실제 외부 API를 때리지 않으면서 HTTP 왕복은 그대로 일어나야,
+  # 요청 팩토리 교체(가상 스레드 pinning)의 효과가 측정에 드러난다.
+  kakao-mock:
+    image: wiremock/wiremock:3.9.1
+    container_name: loadtest-kakao-mock
+    ports:
+      - '8081:8080'
+    environment:
+      # 기본 힙으로는 높은 동시성에서 OOM으로 죽는다(exit 137). 죽은 목 서버는 조용히 측정을 망친다.
+      JAVA_OPTS: "-Xmx1g -XX:+UseSerialGC"
+    command: [ "--container-threads", "400", "--jetty-acceptor-threads", "8", "--no-request-journal", "--disable-banner" ]
+    volumes:
+      - ../loadtest/wiremock:/home/wiremock
+    healthcheck:
+      test: [ "CMD", "curl", "-fs", "http://localhost:8080/__admin/mappings" ]
+      interval: 3s
+      timeout: 3s
+      retries: 20

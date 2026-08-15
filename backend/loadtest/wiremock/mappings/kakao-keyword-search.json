@@ -1,0 +1,15 @@
+{
+  "name": "kakao local keyword search",
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/v2/local/search/keyword.json"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json;charset=UTF-8"
+    },
+    "bodyFileName": "kakao-keyword-search.json",
+    "fixedDelayMilliseconds": 100
+  }
+}

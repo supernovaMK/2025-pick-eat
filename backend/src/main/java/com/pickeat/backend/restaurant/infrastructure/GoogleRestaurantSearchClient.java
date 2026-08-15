@@ -9,6 +9,7 @@ import com.pickeat.backend.global.exception.ExternalApiException;
 import com.pickeat.backend.restaurant.application.RestaurantSearchClient;
 import com.pickeat.backend.restaurant.application.dto.request.RestaurantRequest;
 import com.pickeat.backend.restaurant.application.dto.request.RestaurantSearchRequest;
+import com.pickeat.backend.restaurant.domain.FoodCategory;
 import com.pickeat.backend.restaurant.domain.RestaurantCategory;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -61,7 +62,8 @@ public class GoogleRestaurantSearchClient implements RestaurantSearchClient {
                 searchRequest.y(), searchRequest.x(), (double) searchRequest.radius());
 
         JsonNode root = restClient.post().uri(uriBuilder -> uriBuilder.path(URI).build())
-                .header("X-Goog-FieldMask", "places.displayName,places.googleMapsUri").header("Accept-Language", "ko")
+                .header("X-Goog-FieldMask", "places.displayName,places.googleMapsUri,places.formattedAddress")
+                .header("Accept-Language", "ko")
                 .body(body).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).retrieve()
                 .onStatus(HttpStatusCode::isError, (request, response) -> handleError(response)).body(JsonNode.class);
 
@@ -95,7 +97,13 @@ public class GoogleRestaurantSearchClient implements RestaurantSearchClient {
                 continue;
             }
 
-            restaurantRequests.add(RestaurantRequest.fromLocation(name, null, null, null, mapsUri,
+            // 구글 응답에는 음식 분류가 없다(FieldMask로 이름·주소·링크만 받는다).
+            // 카테고리를 null로 두면 저장 단계에서 NPE가 나므로, 검색에 사용한 카테고리로 채운다.
+            FoodCategory foodCategory = FoodCategory.getCategoryNameBy(restaurantCategory.getKoreanName());
+            // restaurant.road_address_name은 NOT NULL이다. 주소가 비어 오면 빈 문자열로 채운다.
+            String address = place.path("formattedAddress").asText("");
+
+            restaurantRequests.add(RestaurantRequest.fromLocation(name, foodCategory, null, address, mapsUri,
                     restaurantCategory.getKoreanName()));
         }
 

@@ -147,3 +147,6 @@ gradle-app.setting
 
 # End of https://www.toptal.com/developers/gitignore/api/macos,windows,java,gradle
 !/agent/opentelemetry-javaagent.jar
+
+# 부하 테스트 실행 결과
+loadtest/results/
