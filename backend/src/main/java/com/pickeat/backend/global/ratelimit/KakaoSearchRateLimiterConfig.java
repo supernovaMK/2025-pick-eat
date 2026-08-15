@@ -1,8 +1,10 @@
 package com.pickeat.backend.global.ratelimit;
 
+import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.distributed.ExpirationAfterWriteStrategy;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
+import io.github.bucket4j.distributed.proxy.optimization.Optimizations;
 import io.github.bucket4j.redis.lettuce.Bucket4jLettuce;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
@@ -62,12 +64,18 @@ public class KakaoSearchRateLimiterConfig {
                         .basedOnTimeForRefillingBucketUpToMax(properties.expireAfter()))
                 .build();
 
-        return new RedisTokenBucketRateLimiter(
-                proxyManager,
-                () -> bucketConfiguration(properties),
-                bucketKey(properties),
-                properties.maxWait()
-        );
+        // 버킷은 한 번만 만들어 재사용한다. 호출마다 새로 만들면 아래 배칭 최적화가 아무 효과도 내지 못한다.
+        //
+        // 배칭이 없으면 같은 키에 대한 동시 요청이 각자 Redis에 CAS를 걸고, 실패하면 재시도한다.
+        // 팬아웃으로 한 요청이 카테고리 수만큼 동시에 토큰을 요청하기 때문에 이 경합이 급격히 심해져,
+        // 토큰이 남아돌아도 확보 자체에 수십 초가 걸리는 상태가 된다(부하 테스트에서 평균 11.4초까지 관측).
+        // 배칭은 같은 JVM 안의 동시 요청을 하나의 Redis 왕복으로 합쳐 이 경합을 없앤다.
+        // 인스턴스 간 총량 제한은 여전히 Redis가 보장한다.
+        Bucket bucket = proxyManager.builder()
+                .withOptimization(Optimizations.batching())
+                .build(bucketKey(properties), () -> bucketConfiguration(properties));
+
+        return new RedisTokenBucketRateLimiter(bucket, properties.maxWait());
     }
 
     /**

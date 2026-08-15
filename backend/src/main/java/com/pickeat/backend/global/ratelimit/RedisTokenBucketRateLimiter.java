@@ -1,33 +1,20 @@
 package com.pickeat.backend.global.ratelimit;
 
 import io.github.bucket4j.BlockingStrategy;
-import io.github.bucket4j.BucketConfiguration;
-import io.github.bucket4j.distributed.proxy.ProxyManager;
+import io.github.bucket4j.Bucket;
 import java.time.Duration;
-import java.util.function.Supplier;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 토큰 버킷 상태를 Redis에 두는 분산 RateLimiter.
  * 외부 API의 쿼터는 앱 키 단위로 매겨지므로, 서버 인스턴스마다 따로 세는 로컬 제한으로는 총 호출량을 지킬 수 없다.
  */
-@Slf4j
 public class RedisTokenBucketRateLimiter implements ExternalApiRateLimiter {
 
-    private final ProxyManager<String> proxyManager;
-    private final Supplier<BucketConfiguration> configuration;
-    private final String bucketKey;
+    private final Bucket bucket;
     private final Duration maxWait;
 
-    public RedisTokenBucketRateLimiter(
-            ProxyManager<String> proxyManager,
-            Supplier<BucketConfiguration> configuration,
-            String bucketKey,
-            Duration maxWait
-    ) {
-        this.proxyManager = proxyManager;
-        this.configuration = configuration;
-        this.bucketKey = bucketKey;
+    public RedisTokenBucketRateLimiter(Bucket bucket, Duration maxWait) {
+        this.bucket = bucket;
         this.maxWait = maxWait;
     }
 
@@ -42,9 +29,7 @@ public class RedisTokenBucketRateLimiter implements ExternalApiRateLimiter {
     @Override
     public boolean tryAcquire() {
         try {
-            return proxyManager.getProxy(bucketKey, configuration)
-                    .asBlocking()
-                    .tryConsume(1, maxWait, BlockingStrategy.PARKING);
+            return bucket.asBlocking().tryConsume(1, maxWait, BlockingStrategy.PARKING);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;

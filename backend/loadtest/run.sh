@@ -28,6 +28,10 @@ RESULTS_DIR="$BACKEND_DIR/loadtest/results"
 mkdir -p "$RESULTS_DIR"
 APP_LOG="$RESULTS_DIR/$LABEL-$SCENARIO.app.log"
 
+echo "==> 목 서버 확인 (죽은 목 서버는 전량 폴백을 유발해 측정을 조용히 망친다)"
+curl -fs "$MOCK_URL/v2/local/search/keyword.json?query=x&size=10" > /dev/null \
+  || { echo "목 서버에 접근할 수 없습니다: $MOCK_URL"; exit 1; }
+
 echo "==> DB 초기화 (앞선 실행이 남긴 식당 행을 지운다. 테이블 크기가 인서트 시간에 섞이지 않게 한다)"
 docker exec -i loadtest-mysql mysql -uroot -proot pickeat_db < loadtest/seed.sql 2>/dev/null
 
@@ -45,6 +49,7 @@ java -jar "$JAR" \
   --external.google.map.baseUrl="$MOCK_URL" \
   --spring.jpa.show-sql=false \
   --logging.level.root=WARN \
+  --management.endpoints.web.exposure.include=health,metrics,prometheus \
   ${EXTRA_ARGS:-} \
   > "$APP_LOG" 2>&1 &
 APP_PID=$!
@@ -79,7 +84,7 @@ k6 run \
 
 echo "==> 애플리케이션 지표 저장"
 curl -s "http://localhost:$APP_PORT/actuator/prometheus" \
-  | grep -E "restaurant_search|resilience4j_circuitbreaker_state|http_server_requests_seconds_count" \
+  | grep -E "restaurant_search|resilience4j_circuitbreaker_state|hikaricp_connections_(pending|timeout)|http_server_requests_seconds" \
   > "$RESULTS_DIR/$LABEL-$SCENARIO.metrics.txt" || true
 
 echo "==> 결과: $RESULTS_DIR/$LABEL-$SCENARIO.*"

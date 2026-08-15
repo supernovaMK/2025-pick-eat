@@ -54,6 +54,12 @@ public class KakaoMapClientConfig {
      */
     private ClientHttpRequestFactory requestFactory(KakaoMapApiProperties properties) {
         HttpClient httpClient = HttpClient.newBuilder()
+                // HTTP/1.1을 명시한다. java.net.http.HttpClient의 기본값은 HTTP/2인데,
+                // HTTP/2는 한 커넥션에 모든 요청을 스트림으로 몰아넣어 서버의 max-concurrent-streams에 걸린다.
+                // 카테고리를 동시에 부르는 팬아웃에서는 이 한계에 쉽게 도달해
+                // "too many concurrent streams"로 호출이 무더기로 실패한다(부하 테스트에서 관측).
+                // HTTP/1.1은 커넥션 풀로 동시 호출을 처리하므로 팬아웃에 더 잘 맞는다.
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofMillis(properties.getConnectTimeout()))
                 .build();
 
