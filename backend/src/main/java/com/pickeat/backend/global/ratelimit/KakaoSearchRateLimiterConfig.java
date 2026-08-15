@@ -21,7 +21,7 @@ import org.springframework.context.annotation.Profile;
 @Configuration
 public class KakaoSearchRateLimiterConfig {
 
-    private static final String BUCKET_KEY = "pickeat:ratelimit:kakao-search";
+    private static final String BUCKET_KEY_PREFIX = "pickeat:ratelimit:kakao-search";
     private static final String DAILY_QUOTA_LIMIT_ID = "daily-quota";
     private static final String BURST_GUARD_LIMIT_ID = "burst-guard";
 
@@ -65,9 +65,19 @@ public class KakaoSearchRateLimiterConfig {
         return new RedisTokenBucketRateLimiter(
                 proxyManager,
                 () -> bucketConfiguration(properties),
-                BUCKET_KEY,
+                bucketKey(properties),
                 properties.maxWait()
         );
+    }
+
+    /**
+     * 설정값을 키에 포함시킨다.
+     * Bucket4j는 키에 해당하는 버킷이 이미 있으면 저장된 설정을 그대로 쓰고 새 설정을 무시한다.
+     * 키가 고정이면 한도를 바꿔 배포해도 기존 버킷의 TTL(expireAfter)이 지나기 전까지 예전 한도로 동작한다.
+     * 키에 한도를 박아 두면 한도를 바꾼 순간 다른 버킷을 쓰게 되어 설정이 즉시 반영된다.
+     */
+    private String bucketKey(KakaoSearchRateLimitProperties properties) {
+        return "%s:q%d:b%d".formatted(BUCKET_KEY_PREFIX, properties.dailyQuota(), properties.burstCapacity());
     }
 
     /**

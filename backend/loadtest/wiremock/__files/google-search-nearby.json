@@ -1,0 +1,84 @@
+{
+  "places": [
+    {
+      "displayName": {
+        "text": "구글폴백식당0",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000000",
+      "formattedAddress": "서울 강남구 테헤란로 1"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당1",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000001",
+      "formattedAddress": "서울 강남구 테헤란로 2"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당2",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000002",
+      "formattedAddress": "서울 강남구 테헤란로 3"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당3",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000003",
+      "formattedAddress": "서울 강남구 테헤란로 4"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당4",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000004",
+      "formattedAddress": "서울 강남구 테헤란로 5"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당5",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000005",
+      "formattedAddress": "서울 강남구 테헤란로 6"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당6",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000006",
+      "formattedAddress": "서울 강남구 테헤란로 7"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당7",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000007",
+      "formattedAddress": "서울 강남구 테헤란로 8"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당8",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000008",
+      "formattedAddress": "서울 강남구 테헤란로 9"
+    },
+    {
+      "displayName": {
+        "text": "구글폴백식당9",
+        "languageCode": "ko"
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=2000009",
+      "formattedAddress": "서울 강남구 테헤란로 10"
+    }
+  ]
+}

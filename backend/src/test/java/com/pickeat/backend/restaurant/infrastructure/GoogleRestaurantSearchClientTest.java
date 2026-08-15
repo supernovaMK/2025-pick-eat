@@ -35,7 +35,8 @@ class GoogleRestaurantSearchClientTest {
                   "places": [
                     {
                       "displayName": {"text": "폴백식당", "languageCode": "ko"},
-                      "googleMapsUri": "https://maps.google.com/?cid=1"
+                      "googleMapsUri": "https://maps.google.com/?cid=1",
+                      "formattedAddress": "서울 강남구 테헤란로 1"
                     }
                   ]
                 }
@@ -50,6 +51,7 @@ class GoogleRestaurantSearchClientTest {
         // then
         assertThat(restaurants).hasSize(1);
         assertThat(restaurants.getFirst().category()).isEqualTo(FoodCategory.KOREAN);
+        assertThat(restaurants.getFirst().roadAddressName()).isEqualTo("서울 강남구 테헤란로 1");
     }
 
     @Test
@@ -74,5 +76,6 @@ class GoogleRestaurantSearchClientTest {
 
         // then
         assertThat(restaurants.getFirst().category()).isEqualTo(FoodCategory.OTHERS);
+        assertThat(restaurants.getFirst().roadAddressName()).isNotNull();
     }
 }

@@ -1,0 +1,15 @@
+{
+  "name": "google places search nearby (fallback)",
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/v1/places:searchNearby"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json;charset=UTF-8"
+    },
+    "bodyFileName": "google-search-nearby.json",
+    "fixedDelayMilliseconds": 100
+  }
+}
