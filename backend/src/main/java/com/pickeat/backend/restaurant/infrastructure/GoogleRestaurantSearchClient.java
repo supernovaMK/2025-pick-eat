@@ -9,6 +9,7 @@ import com.pickeat.backend.global.exception.ExternalApiException;
 import com.pickeat.backend.restaurant.application.RestaurantSearchClient;
 import com.pickeat.backend.restaurant.application.dto.request.RestaurantRequest;
 import com.pickeat.backend.restaurant.application.dto.request.RestaurantSearchRequest;
+import com.pickeat.backend.restaurant.domain.FoodCategory;
 import com.pickeat.backend.restaurant.domain.RestaurantCategory;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -95,7 +96,11 @@ public class GoogleRestaurantSearchClient implements RestaurantSearchClient {
                 continue;
             }
 
-            restaurantRequests.add(RestaurantRequest.fromLocation(name, null, null, null, mapsUri,
+            // 구글 응답에는 음식 분류가 없다(FieldMask로 이름과 링크만 받는다).
+            // 카테고리를 null로 두면 저장 단계에서 NPE가 나므로, 검색에 사용한 카테고리로 채운다.
+            FoodCategory foodCategory = FoodCategory.getCategoryNameBy(restaurantCategory.getKoreanName());
+
+            restaurantRequests.add(RestaurantRequest.fromLocation(name, foodCategory, null, null, mapsUri,
                     restaurantCategory.getKoreanName()));
         }
 
