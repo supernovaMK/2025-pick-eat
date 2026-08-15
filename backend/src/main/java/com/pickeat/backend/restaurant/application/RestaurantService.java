@@ -82,7 +82,7 @@ public class RestaurantService {
         validateParticipantAccessToRestaurants(restaurants, participant);
         restaurants.forEach(Restaurant::exclude);
 
-        applicationEventPublisher.publishEvent(new RestaurantUpdatedEvent(participant.getPickeatId()));
+        applicationEventPublisher.publishEvent(new RestaurantUpdatedEvent(getPickeatCode(participant.getPickeatId())));
     }
 
     @Transactional
@@ -97,7 +97,7 @@ public class RestaurantService {
         restaurantLikeRepository.save(new RestaurantLike(participantId, restaurantId));
         restaurant.like();
 
-        applicationEventPublisher.publishEvent(new RestaurantUpdatedEvent(restaurant.getPickeatId()));
+        applicationEventPublisher.publishEvent(new RestaurantUpdatedEvent(getPickeatCode(restaurant.getPickeatId())));
     }
 
     @Transactional
@@ -111,7 +111,7 @@ public class RestaurantService {
         Restaurant restaurant = getRestaurantById(restaurantId);
         restaurant.cancelLike();
 
-        applicationEventPublisher.publishEvent(new RestaurantUpdatedEvent(restaurant.getPickeatId()));
+        applicationEventPublisher.publishEvent(new RestaurantUpdatedEvent(getPickeatCode(restaurant.getPickeatId())));
     }
 
     private Participant getParticipant(Long participantId) {
@@ -138,6 +138,12 @@ public class RestaurantService {
         if (restaurants.stream().anyMatch(r -> !r.getPickeatId().equals(participant.getPickeatId()))) {
             throw new BusinessException(ErrorCode.RESTAURANT_ELIMINATION_FORBIDDEN);
         }
+    }
+
+    private String getPickeatCode(Long pickeatId) {
+        Pickeat pickeat = pickeatRepository.findById(pickeatId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PICKEAT_NOT_FOUND));
+        return pickeat.getCode().getValue().toString();
     }
 
     private Pickeat getPickeatByCode(String pickeatCode) {
