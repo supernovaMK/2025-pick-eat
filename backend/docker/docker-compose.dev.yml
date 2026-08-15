@@ -16,6 +16,7 @@ services:
       - ./config/otel.env
     volumes:
       - ./data/springboot/logs/blue:/var/logs
+      - ./data/springboot/jvm/blue:/var/jvm
     environment:
       <<: *common-env
       OTEL_SERVICE_NAME: pickeat-backend-blue
@@ -34,6 +35,7 @@ services:
       - ./config/otel.env
     volumes:
       - ./data/springboot/logs/green:/var/logs
+      - ./data/springboot/jvm/green:/var/jvm
     environment:
       <<: *common-env
       OTEL_SERVICE_NAME: pickeat-backend-green
