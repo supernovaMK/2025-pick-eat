@@ -143,29 +143,49 @@ actuator prometheus 엔드포인트가 열려 있고 alloy 가 수집하므로 G
 A 는 Metaspace 를 ~150 → ~90 MiB 로, code cache 도 함께 줄인다.
 B 는 단일 JVM 에 넉넉한 힙을 주므로 GC 튜닝 효과가 가장 잘 드러난다.
 
-## 4. GC 알고리즘 — 현재 G1 은 이 스펙에서 근거가 약하다
+## 4. GC 알고리즘 — 후보와 근거
 
-G1 은 "큰 힙에서 예측 가능한 짧은 정지" 를 위한 GC 다. 2 vCPU / 수백 MB 힙에서는 장점이 안 나온다.
+G1 이 이 스펙에서 불리할 것으로 볼 이유가 셋 있다.
 
 1. **CPU 경합** — 코어가 2개인데 `ParallelGCThreads=2`, `ConcGCThreads=1` 이 뜬다.
    동시 마킹이 Tomcat 워커(최대 32) 와 같은 2 코어를 두고 경쟁한다.
-2. **Humongous allocation** — G1 리전 크기는 `힙/2048`, 최소 1MB.
-   힙 320MB → 리전 1MB → humongous 임계값 512KB.
+2. **Humongous allocation** — G1 리전 크기는 `힙/2048` 을 2의 거듭제곱으로 내림, 최소 1MB.
+   힙 660MB → 리전 1MB → humongous 임계값 512KB.
    [S3ImageUploadClient.java:46](../../backend/src/main/java/com/pickeat/backend/wish/infrastructure/S3ImageUploadClient.java) 의
    `RequestBody.fromBytes(file.getBytes())` 는 업로드 1건당 최대 20MB `byte[]` 를 힙에 만든다
    (`spring.servlet.multipart.max-file-size=20MB`).
-   이건 20개 리전에 걸친 humongous object 로 **old gen 에 직접 할당**되고, 동시 마킹이나
-   Full GC 전까지 회수되지 않는다. 동시 업로드가 몰리면 old gen 이 차고 G1 Full GC(단일 스레드)로 떨어진다.
+   이건 20개 리전에 걸친 humongous object 로 **old gen 에 직접 할당**된다.
 3. **메타데이터 오버헤드** — remembered set / card table 이 힙의 5~10% 를 추가로 쓴다.
-   700MB 예산에서 30MB 는 무시할 수 없다.
+
+### 그런데 마이크로벤치마크는 이 예상을 지지하지 않았다
+
+`scripts/gc-report.py` 를 검증하려고 660MB 고정 힙 + `ActiveProcessorCount=2` 로
+할당 위주 워크로드(20MB 배열 포함)를 20초씩 돌린 결과다.
+
+| GC | young 횟수 | young p99 | young max | Full 횟수 | Full max | 정지 비율 |
+| --- | --- | --- | --- | --- | --- | --- |
+| G1 | 5931 | 3.21ms | 17.34ms | **0** | 0 | 23.22% |
+| Parallel | 3529 | 3.12ms | 15.42ms | 159 | 26.50ms | 24.87% |
+| Serial | 3274 | 2.98ms | **24.41ms** | 149 | 21.49ms | 24.33% |
+
+**예상과 반대로 G1 만 Full GC 가 0 이었다.** G1 은 humongous 객체를 전용 리전에 할당하고
+young 수집 때 바로 회수하는 반면, Parallel/Serial 은 20MB 배열이 old gen 을 채울 때마다
+Full GC 로 떨어졌다. "G1 이 humongous 때문에 Full GC 에 빠진다" 는 2번 논리는
+적어도 이 워크로드에서는 성립하지 않았다.
+
+> **이 표를 근거로 결론을 내리면 안 된다.** macOS 에서 돈 합성 벤치마크이고,
+> 할당률이 실제 웹 앱보다 훨씬 높으며(정지 비율 23%), 컨테이너도 arm64 리눅스도 아니다.
+> 도구가 세 GC 를 같은 형식으로 비교해 준다는 것만 확인된 상태다.
+> 판단은 5장의 실제 부하 테스트 결과로 한다.
 
 ### 비교 후보
 
-| GC | 근거 | 예상 |
-| --- | --- | --- |
-| **SerialGC** | GC 스레드 0개, 메타데이터 최소, 풋프린트 최고 | 300~400MB 힙에서 young 정지 5~20ms. 코어를 뺏지 않음 |
-| **ParallelGC** | GC 스레드 2개, 처리량 우선, Full GC 도 병렬 | 처리량 최상, 정지는 Serial 과 비슷하거나 짧음 |
-| **G1 (현행)** | 대조군 | 위 3가지 이유로 불리할 것으로 예상 |
+| GC | 근거 |
+| --- | --- |
+| **G1 (현행)** | 대조군. humongous 처리와 동시 마킹이 유리하게 작용할 수 있다 |
+| **G1 + `MaxGCPauseMillis=50`** | GC 를 안 바꾸고 young gen 크기만 억제. 0장 가설의 직접 검증 |
+| **ParallelGC** | GC 스레드 2개, 처리량 우선. 2코어에 스레드 수가 맞는다 |
+| **SerialGC** | GC 스레드 0개, 메타데이터 최소. 풋프린트가 가장 작다 |
 
 > 참고: `mem_limit` 을 1792MB 미만으로 설정하면 JVM 이 "server class machine" 판정에서 빠져
 > **기본 GC 가 SerialGC 로 바뀐다.** 지금은 `-XX:+UseG1GC` 가 명시돼 있어 G1 이 유지되지만,
@@ -173,17 +193,78 @@ G1 은 "큰 힙에서 예측 가능한 짧은 정지" 를 위한 GC 다. 2 vCPU 
 
 ## 5. 실험 절차
 
-`application-stress.properties` 와 `load-test-ci.yml` 이 이미 있으므로 이를 사용한다.
+### 5-1. 준비된 것
 
-1. dev 환경에 `mem_limit` 적용 → 2단계 측정 재실행 → 힙 외 실측치 확보
-2. 실측치로 `MaxRAMPercentage` / `MaxMetaspaceSize` / `ReservedCodeCacheSize` 확정
-3. GC 3종(Serial / Parallel / G1)에 대해 동일 부하 시나리오 실행
-4. 비교 지표
-   - p99 응답 지연 (`http_server_requests_seconds`)
-   - GC 총 정지 시간 및 최대 정지 (`jvm_gc_pause_seconds_*`)
-   - 컨테이너 RSS 최대치 (`docker stats`)
-   - 처리량 (RPS)
-5. 승자 확정 후 `-XX:NativeMemoryTracking=summary` 제거 (5~10% 오버헤드)
+`Dockerfile` 의 JVM 옵션을 목적별로 쪼개서, **이미지 재빌드 없이 GC 만 교체**할 수 있다.
+
+| 환경변수 | 용도 | 기본값 |
+| --- | --- | --- |
+| `JVM_GC_OPTS` | GC 알고리즘 (실험 변수) | `-XX:+UseG1GC` |
+| `JVM_MEM_OPTS` | 힙/Metaspace 크기 | `MaxRAMPercentage=55` 등 |
+| `JVM_DIAG_OPTS` | NMT, 힙 덤프 | — |
+| `RUN_LABEL` | GC 로그 파일명 접미사 | `default` |
+| `JAVA_OPTS` | 임시 덮어쓰기 (가장 마지막에 붙어 우선함) | 빈 값 |
+
+`mem_limit: 1200m` 을 compose 에 넣었으므로 힙은 컨테이너 기준으로 계산된다. 검증 결과:
+
+```
+mem_limit 1200m → MaxHeapSize = 692060160 (660MB), InitialHeapSize 동일
+G1HeapRegionSize = 1MB  → humongous 임계값 512KB (20MB 업로드 배열은 humongous 확정)
+JVM_GC_OPTS="-XX:+UseSerialGC" → UseSerialGC = true {command line}
+```
+
+### 5-2. 각 실험 실행
+
+힙 크기를 660MB 로 **고정한 채 GC 만 바꾼다.** 변수는 하나씩.
+
+```bash
+# 실험 1: G1 (대조군)
+JVM_GC_OPTS="-XX:+UseG1GC"                        RUN_LABEL=g1-baseline  docker compose up -d backend-blue
+
+# 실험 2: G1 + 정지 목표 축소 (0장 가설 검증)
+JVM_GC_OPTS="-XX:+UseG1GC -XX:MaxGCPauseMillis=50" RUN_LABEL=g1-pause50  docker compose up -d backend-blue
+
+# 실험 3: ParallelGC
+JVM_GC_OPTS="-XX:+UseParallelGC"                  RUN_LABEL=parallel     docker compose up -d backend-blue
+
+# 실험 4: SerialGC
+JVM_GC_OPTS="-XX:+UseSerialGC"                    RUN_LABEL=serial       docker compose up -d backend-blue
+```
+
+각 실험마다:
+
+1. 컨테이너 재기동 후 **워밍업 5분** (JIT 컴파일과 힙 안정화 전에 측정하면 의미 없다)
+2. 동일한 부하 시나리오를 **동일 시간** 적용
+3. `docker stats --no-stream backend-blue` 로 RSS 최대치 기록
+
+### 5-3. 결과 비교
+
+GC 로그는 `./data/springboot/jvm/blue/gc-<RUN_LABEL>.log` 에 실험별로 따로 쌓인다.
+
+```bash
+./backend/scripts/gc-report.py data/springboot/jvm/blue/gc-*.log
+```
+
+young p99/max, Full GC 횟수, 정지 비율을 한 표로 출력한다.
+
+응답 지연과 처리량은 Grafana 에서 함께 본다 (GC 로그만으로는 알 수 없다).
+
+- p99 응답 지연 — `histogram_quantile(0.99, rate(http_server_requests_seconds_bucket[5m]))`
+- 처리량 — `rate(http_server_requests_seconds_count[5m])`
+
+### 5-4. 마무리
+
+1. 승자 확정 후 `JVM_GC_OPTS` 기본값을 `Dockerfile` 에 반영
+2. **`-XX:NativeMemoryTracking=summary` 제거** (5~10% 오버헤드)
+3. 2장에서 얻은 Metaspace 실측치로 `MaxMetaspaceSize` 를 조정
+4. GC 를 고정한 뒤, 힙 크기(`MaxRAMPercentage`)를 두 번째 축으로 실험
+
+### 주의: 부하 생성기가 리포지토리에 없다
+
+`load-test-ci.yml` 은 `load-test` 태그 이미지를 빌드해 푸시할 뿐 부하를 걸지 않는다.
+`application-stress.properties` 는 외부 API(검색/SSE/이미지 업로드)를 스텁으로 바꾸지만
+**로그인은 실제 카카오를 호출한다**(`StressLoginConfiguration`). 시나리오를 짤 때
+토큰을 미리 발급해 재사용하거나 로그인 스텁을 추가해야 한다.
 
 ## 6. 함께 처리할 것
 

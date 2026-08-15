@@ -4,12 +4,21 @@ x-common-env: &common-env
   SPRING_ACTIVE_PROFILE: dev
   OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
   OTEL_RESOURCE_ATTRIBUTES: "environment=dev"
+  # GC 실험용 노브. 이미지 재빌드 없이 여기만 바꿔서 비교한다.
+  #   G1(기준)   : "-XX:+UseG1GC"
+  #   G1 정지단축 : "-XX:+UseG1GC -XX:MaxGCPauseMillis=50"
+  #   Parallel   : "-XX:+UseParallelGC"
+  #   Serial     : "-XX:+UseSerialGC"
+  JVM_GC_OPTS: ${JVM_GC_OPTS:--XX:+UseG1GC}
+  RUN_LABEL: ${RUN_LABEL:-g1-baseline}
 
 services:
   backend-blue:
     image: pickeat/pickeat:latest
     container_name: backend-blue
     restart: unless-stopped
+    # MaxRAMPercentage 의 기준값. 이 값이 없으면 JVM 이 호스트 전체 RAM 을 기준으로 삼는다.
+    mem_limit: 1200m
     ports:
       - "8080:8080"
     env_file:
@@ -29,6 +38,7 @@ services:
     image: pickeat/pickeat:latest
     container_name: backend-green
     restart: unless-stopped
+    mem_limit: 1200m
     ports:
       - "8081:8080"
     env_file:
